@@ -122,6 +122,7 @@ Adding a preset for another tool takes about 10 lines in [`src/presets.js`](src/
 | `members` | Leave as `[]` to treat everyone who posted in the last `auto_roster_days` as the team. Or list user IDs. | `[]` |
 | `exclude` | Names or IDs never counted or tagged (e.g. managers) | `[]` |
 | `day_starts_at_hour` | A post at 1 AM still counts for the previous day when this is `4` | `4` |
+| `backfill_days` | Late status counts for the right day. If the first 1–2 lines say "Yesterday's update", "kal ka task", "Status 22 Dec" or "22–24 Dec", it counts for those days (up to N days back) and is shown as `posted_late`. `0` turns this off. | `3` |
 | `half_day_counts_as_leave` | If `false`, people on a half day must still post | `false` |
 | `reminder.time` / `reminder.message` | When to remind and what to say. `{mentions}` is replaced by the tags. | `22:00` |
 

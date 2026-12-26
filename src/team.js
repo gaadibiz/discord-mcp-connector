@@ -1,6 +1,6 @@
 // Daily status compliance: who posted, who was on leave, who missed. Plus the 10 PM reminder.
 import { zonedToUtc, localDay } from './time.js';
-import { extractLeaves, addDays, weekdayOf } from './leaves.js';
+import { extractLeaves, addDays, weekdayOf, daysMentioned } from './leaves.js';
 import { authorName, looksContentless, messageLink, userMatcher } from './format.js';
 
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -13,6 +13,19 @@ export function statusDay(ms, tz, cutoffH) {
 function dayStartMs(day, tz, cutoffH) {
   const [y, m, d] = day.split('-').map(Number);
   return zonedToUtc(y, m, d, tz, cutoffH);
+}
+
+/**
+ * Which day(s) a status post is for. A date in the first lines ("Yesterday's update", "kal ka task",
+ * "Status 22 Dec", "22-24 Dec") credits those past days (up to backfill_days back); otherwise the
+ * day it was posted. Dates deeper in the text are ignored ("deadline 30 Dec").
+ */
+export function creditedDays(m, postedDay, backfillDays) {
+  if (!backfillDays) return [postedDay];
+  const header = (m.content || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2).join(' ').slice(0, 160);
+  const earliest = addDays(postedDay, -backfillDays);
+  const days = daysMentioned(header, postedDay, { kalMeans: 'yesterday' }).filter((d) => d <= postedDay && d >= earliest);
+  return days.length ? days : [postedDay];
 }
 
 function isHumanPost(m) {
@@ -47,24 +60,36 @@ export async function computeDailyStatus(ctx, { from, to, includeUpdates = false
   const rangeEnd = Math.min(Date.now(), dayStartMs(addDays(lastDay, 1), tz, cutoff));
   const explicitRoster = Array.isArray(team.members) && team.members.length > 0;
   const fetchStart = explicitRoster ? rangeStart : rangeStart - team.auto_roster_days * 86400e3;
-  const { messages, truncated } = await discord.messagesInRange(statusSrc.id, fetchStart, rangeEnd, { max: config.maxScanMessages * 4 });
+  const backfill = team.backfill_days ?? 3;
+  // late posts for the last days of the range can arrive up to `backfill` days later
+  const fetchEnd = Math.min(Date.now(), rangeEnd + backfill * 86400e3);
+  const { messages, truncated } = await discord.messagesInRange(statusSrc.id, fetchStart, fetchEnd, { max: config.maxScanMessages * 4 });
   if (truncated) warnings.push('Too many messages to scan fully; use a shorter range for exact numbers.');
 
   // --- posts per day per person ---
   const people = new Map(); // id -> { id, name, username, firstDay }
   const posts = new Map(); // day -> Map(id -> [messages])
+  const late = new Map(); // day -> Set(id): status for that day posted on a later day
+  const onTime = new Map(); // day -> Set(id): status posted on the day itself
   for (const m of messages) {
     if (!isHumanPost(m)) continue;
     const ms = Date.parse(m.timestamp);
-    const day = statusDay(ms, tz, cutoff);
+    const postedDay = statusDay(ms, tz, cutoff);
     const id = m.author.id;
-    if (!people.has(id)) people.set(id, { id, name: authorName(m), username: m.author.username, firstDay: day });
-    if (ms < rangeStart) continue;
-    if (!posts.has(day)) posts.set(day, new Map());
-    const byUser = posts.get(day);
-    if (!byUser.has(id)) byUser.set(id, []);
-    byUser.get(id).push(m);
+    const days = creditedDays(m, postedDay, backfill);
+    if (!people.has(id)) people.set(id, { id, name: authorName(m), username: m.author.username, firstDay: days[0] });
+    for (const day of days) {
+      if (day < from || day > lastDay) continue;
+      if (!posts.has(day)) posts.set(day, new Map());
+      const byUser = posts.get(day);
+      if (!byUser.has(id)) byUser.set(id, []);
+      byUser.get(id).push(m);
+      const bucket = day < postedDay ? late : onTime;
+      if (!bucket.has(day)) bucket.set(day, new Set());
+      bucket.get(day).add(id);
+    }
   }
+  const isLate = (day, id) => Boolean(late.get(day)?.has(id) && !onTime.get(day)?.has(id));
 
   // --- roster ---
   let roster;
@@ -111,13 +136,13 @@ export async function computeDailyStatus(ctx, { from, to, includeUpdates = false
   const holidays = new Set((team.holidays || []).map(String));
   const days = [];
   const nonWorking = [];
-  const summary = new Map(roster.map((p) => [p.id, { person: p.name, user_id: p.id, working_days: 0, posted: 0, on_leave: 0, missed: 0, not_posted_yet: 0 }]));
+  const summary = new Map(roster.map((p) => [p.id, { person: p.name, user_id: p.id, working_days: 0, posted: 0, posted_late: 0, on_leave: 0, missed: 0, not_posted_yet: 0 }]));
 
   for (let day = from; day <= lastDay; day = addDays(day, 1)) {
     const wd = WD[weekdayOf(day)];
     if (holidays.has(day)) { nonWorking.push({ date: day, reason: 'holiday' }); continue; }
     if (!workDays.has(wd)) { nonWorking.push({ date: day, reason: `weekend (${wd})` }); continue; }
-    const entry = { date: day, weekday: wd, posted: [], on_leave: [], missed: [], not_posted_yet: [] };
+    const entry = { date: day, weekday: wd, posted: [], posted_late: [], on_leave: [], missed: [], not_posted_yet: [] };
     const dayPosts = posts.get(day) || new Map();
     for (const p of roster) {
       if (p.firstDay && p.firstDay > day) continue; // joined later (auto roster)
@@ -126,6 +151,7 @@ export async function computeDailyStatus(ctx, { from, to, includeUpdates = false
       if (dayPosts.has(p.id)) {
         entry.posted.push(p);
         s.posted++;
+        if (isLate(day, p.id)) { entry.posted_late.push(p); s.posted_late++; }
       } else if (leaveDays.get(p.id)?.has(day)) {
         entry.on_leave.push(p);
         s.on_leave++;
@@ -152,6 +178,7 @@ export async function computeDailyStatus(ctx, { from, to, includeUpdates = false
       weekday: d.weekday,
       posted_count: d.posted.length,
       posted: names(d.posted),
+      posted_late: d.posted_late.length ? names(d.posted_late) : undefined,
       on_leave: names(d.on_leave),
       missed: names(d.missed),
       not_posted_yet: d.not_posted_yet.length ? names(d.not_posted_yet) : undefined,
@@ -166,7 +193,7 @@ export async function computeDailyStatus(ctx, { from, to, includeUpdates = false
     non_working_days: nonWorking.length ? nonWorking : undefined,
     people: [...summary.values()].map((s) => {
       const expected = s.working_days - s.on_leave;
-      return { ...s, not_posted_yet: s.not_posted_yet || undefined, compliance: expected > 0 ? `${Math.round((s.posted / expected) * 100)}%` : null };
+      return { ...s, posted_late: s.posted_late || undefined, not_posted_yet: s.not_posted_yet || undefined, compliance: expected > 0 ? `${Math.round((s.posted / expected) * 100)}%` : null };
     }),
     leaves: leavesInRange.map(({ user, from: f, to: t, half_day, text, link }) => ({ person: user, from: f, to: t, half_day, text, link })),
     unrecognised_leave_messages: ignoredLeaveMsgs.length ? ignoredLeaveMsgs.slice(-10) : undefined,

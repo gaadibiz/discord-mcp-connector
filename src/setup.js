@@ -148,6 +148,7 @@ async function main() {
       exclude: [],
       auto_roster_days: 30,
       day_starts_at_hour: 4,
+      backfill_days: 3,
       half_day_counts_as_leave: false,
       reminder: { enabled: false, time, message: "{mentions} you haven't posted your daily status yet. Please update your today's tasks here. 🙏" },
     };

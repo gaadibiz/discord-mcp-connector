@@ -50,7 +50,7 @@ function withYear(m, d, y, refDay) {
 }
 
 /** Find date mentions in text. Returns tokens sorted by position: { start, end, day, endDay?, explicitYear } */
-export function findDates(text, refDay) {
+export function findDates(text, refDay, { kalMeans = 'tomorrow' } = {}) {
   let s = ` ${text.toLowerCase().replace(/[*_`~|]/g, ' ')} `;
   const tokens = [];
   const take = (re, fn) => {
@@ -98,14 +98,17 @@ export function findDates(text, refDay) {
     return day && { day, explicitYear: Boolean(y) };
   });
   // relative words
-  take(/\b(day after tomorrow|parso|parson|today|aaj|tomorrow|tmrw|tmr|kal)\b/g, ([w]) => {
-    const shift = { 'day after tomorrow': 2, parso: 2, parson: 2, today: 0, aaj: 0 }[w] ?? 1;
+  // "kal" means both yesterday and tomorrow in Hindi: leaves look ahead, status updates look back.
+  take(/\b(day before yesterday|day after tomorrow|parso|parson|yesterday|yday|today|aaj|tomorrow|tmrw|tmr|kal)\b/g, ([w]) => {
+    const kal = kalMeans === 'yesterday' ? -1 : 1;
+    const shift = { 'day before yesterday': -2, 'day after tomorrow': 2, parso: 2 * kal, parson: 2 * kal, yesterday: -1, yday: -1, today: 0, aaj: 0, kal }[w] ?? 1;
     return { day: addDays(refDay, shift), explicitYear: true };
   });
   // "on monday" -> next such weekday (today counts)
   take(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g, ([w]) => {
     const target = WEEKDAYS.indexOf(w);
-    const shift = (target - weekdayOf(refDay) + 7) % 7;
+    // leaves: the coming such weekday; status updates (looking back): the most recent one
+    const shift = kalMeans === 'yesterday' ? -((weekdayOf(refDay) - target + 7) % 7) : (target - weekdayOf(refDay) + 7) % 7;
     return { day: addDays(refDay, shift), explicitYear: true };
   });
 
@@ -113,13 +116,9 @@ export function findDates(text, refDay) {
   return { tokens, masked: s };
 }
 
-/** Turn a message into leave days. Returns null if it is not a leave. */
-export function parseLeaveText(text, refDay) {
-  if (!text || CANCEL_WORDS.test(text)) return null;
-  const { tokens, masked } = findDates(text, refDay);
-  const hasLeaveWord = LEAVE_WORDS.test(text);
-  if (!tokens.length && !hasLeaveWord) return null;
-
+/** All days mentioned in a text (single dates, lists, ranges, "for N days"), sorted. */
+export function daysMentioned(text, refDay, opts = {}) {
+  const { tokens, masked } = findDates(text, refDay, opts);
   const days = new Set();
   const addRange = (a, b, explicitYearOnEnd) => {
     let end = b;
@@ -145,9 +144,16 @@ export function parseLeaveText(text, refDay) {
   // "for 3 days from 24 Dec"
   const forN = text.toLowerCase().match(/(?<![\d.])(\d{1,2})\s*(?:days?|din)\b/);
   if (forN && days.size === 1 && +forN[1] > 1) addRange([...days][0], addDays([...days][0], +forN[1] - 1), true);
+  return [...days].sort();
+}
 
-  if (!days.size) days.add(refDay); // "I'm on leave" with no date = the day it was posted
-  return { days: [...days].sort(), half_day: HALF_DAY.test(text) };
+/** Turn a message into leave days. Returns null if it is not a leave. */
+export function parseLeaveText(text, refDay) {
+  if (!text || CANCEL_WORDS.test(text)) return null;
+  const days = daysMentioned(text, refDay);
+  if (!days.length && !LEAVE_WORDS.test(text)) return null;
+  if (!days.length) days.push(refDay); // "I'm on leave" with no date = the day it was posted
+  return { days, half_day: HALF_DAY.test(text) };
 }
 
 /**
