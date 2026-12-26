@@ -40,7 +40,7 @@ Discord only lets apps read messages through a bot. A webhook can only *send* me
 ### 2. Install and run setup
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USER/discord-mcp-connector.git
+git clone https://github.com/gaadibiz/discord-mcp-connector.git
 cd discord-mcp-connector
 npm install
 npm run setup

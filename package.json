@@ -54,6 +54,6 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_GITHUB_USER/discord-mcp-connector.git"
+    "url": "git+https://github.com/gaadibiz/discord-mcp-connector.git"
   }
 }
