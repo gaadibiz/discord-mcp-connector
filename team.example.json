@@ -1,0 +1,22 @@
+{
+  "$comment": "Copy to team.json (or run `npm run setup`). Rules for the daily status report and reminder - see README > Daily status.",
+
+  "status_source": "daily-status",
+  "leave_source": "leaves",
+
+  "work_days": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+  "holidays": ["2026-12-25", "2027-01-01"],
+
+  "members": [],
+  "exclude": [],
+  "auto_roster_days": 30,
+
+  "day_starts_at_hour": 4,
+  "half_day_counts_as_leave": false,
+
+  "reminder": {
+    "enabled": false,
+    "time": "22:00",
+    "message": "{mentions} you haven't posted your daily status yet. Please update your today's tasks here. 🙏"
+  }
+}

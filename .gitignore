@@ -1,0 +1,9 @@
+node_modules/
+*.log
+
+# Your own config - never commit (secrets / company-specific). Use the *.example.json files as templates.
+.env
+sources.json
+team.json
+.mcp.json
+.claude/

@@ -1,0 +1,34 @@
+{
+  "$comment": "Copy to sources.json (or run `npm run setup`). Keys are the short names the AI uses. 'name' = Discord channel name; adding \"id\" (right-click channel -> Copy Channel ID) is faster and survives renames. 'preset' fills in parsing rules - see README > Presets.",
+
+  "daily-status": {
+    "name": "daily-status",
+    "preset": "tasks",
+    "description": "Everyone posts what they worked on today"
+  },
+
+  "leaves": {
+    "name": "leaves",
+    "preset": "leaves"
+  },
+
+  "deployments": {
+    "name": "coolify-notifications",
+    "preset": "coolify"
+  },
+
+  "db-backups": {
+    "name": "db-backups",
+    "preset": "databasus"
+  },
+
+  "db-health": {
+    "name": "db-backups",
+    "preset": "databasus-health"
+  },
+
+  "ci": {
+    "name": "github",
+    "preset": "github-actions"
+  }
+}

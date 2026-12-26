@@ -1,0 +1,59 @@
+{
+  "name": "discord-mcp-connector",
+  "version": "1.0.0",
+  "main": "src/index.js",
+  "scripts": {
+    "setup": "node src/setup.js",
+    "print-env": "node src/setup.js --print-env",
+    "start": "node src/index.js",
+    "start:http": "node src/index.js --http",
+    "reminder": "node src/index.js --reminder",
+    "reminder:once": "node src/reminder.js",
+    "reminder:dry": "node src/reminder.js --dry-run",
+    "test": "node --test test/",
+    "inspect": "npx @modelcontextprotocol/inspector node src/index.js"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "discord",
+    "chatgpt",
+    "claude",
+    "gemini",
+    "daily-standup",
+    "coolify",
+    "databasus",
+    "devops",
+    "ai"
+  ],
+  "author": "",
+  "license": "MIT",
+  "description": "MCP server that connects your Discord to any AI (ChatGPT, Claude, Gemini, Cursor). Daily status reports with leave tracking, reminders, and deployment / backup / CI notification analytics.",
+  "dependencies": {
+    "@discordjs/rest": "^2.6.3",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "cors": "^2.8.6",
+    "discord-api-types": "^0.38.64",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "bin": {
+    "discord-mcp-connector": "src/index.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "files": [
+    "src",
+    "sources.example.json",
+    "team.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YOUR_GITHUB_USER/discord-mcp-connector.git"
+  }
+}
